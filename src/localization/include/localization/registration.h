@@ -43,6 +43,13 @@ struct LocalizationResult {
   std::size_t pruned_matches = 0;
   std::size_t rotation_inliers = 0;
   std::size_t target_points_used = 0;
+  // Passive offline diagnostics. Last optimizer linearization, not calibrated
+  // pose covariance. small_gicp uses right perturbations [rotation_rad, translation].
+  Eigen::Matrix<double, 6, 6> fine_information = Eigen::Matrix<double, 6, 6>::Zero();
+  bool fine_information_available = false;
+  // Refinement input = refinement_source_T_source * original input. Required
+  // when centering/scaling the information matrix after a prior/coarse transform.
+  Eigen::Matrix4d refinement_source_T_source = Eigen::Matrix4d::Identity();
   Eigen::Matrix4d target_T_source = Eigen::Matrix4d::Identity();
 };
 

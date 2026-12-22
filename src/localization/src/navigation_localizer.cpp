@@ -41,6 +41,7 @@
 #include "localization/region_map.h"
 #include "localization/region_initializer.h"
 #include "kiss_matcher_localization/srv/set_region.hpp"
+#include "kiss_matcher_localization/srv/configure_recovery.hpp"
 
 namespace {
 using Keyframes = kiss_matcher_localization::msg::KeyframeCandidates;
@@ -390,6 +391,29 @@ class NavigationLocalizer : public rclcpp::Node {
           }
         }, service_qos, registration_group_);
 
+    recovery_service_ = create_service<kiss_matcher_localization::srv::ConfigureRecovery>(
+        "configure_recovery", [this](const std::shared_ptr<kiss_matcher_localization::srv::ConfigureRecovery::Request> req,
+                               std::shared_ptr<kiss_matcher_localization::srv::ConfigureRecovery::Response> res) {
+          auto digest=[](const std::string &v) { return v.size()==64 && v.find_first_not_of("0123456789abcdef")==std::string::npos; };
+          if (!keyframes_enabled_ || candidate_source_!="bbs" || external_initialization_ || race_validator_ ||
+              !multistart_enabled_ || !initializer_->hasRegion(req->region_id) || req->region_id<1 || req->region_id>13 ||
+              req->map_sha256!=keyframe_map_sha_ || !digest(req->library_sha256) || !digest(req->profile_sha256) ||
+              req->expected_candidates<1 || req->expected_candidates>64) {
+            res->message="invalid recovery profile or unsupported mode";return;
+          }
+          {std::lock_guard<std::mutex> lock(state_mutex_);
+            if (!has_applied_ || last_attempt_applied_) {res->message="tracking healthy or never initialized";return;}}
+          // Serialized with registration: a completed healthy application cancels a delayed switch.
+          setRegionHint("space_"+std::to_string(req->region_id));
+          keyframe_region_id_=req->region_id;keyframe_expected_=req->expected_candidates;
+          keyframe_library_sha_=req->library_sha256;keyframe_profile_sha_=req->profile_sha256;
+          recovering_candidates_=true;
+          recovery_min_stamp_=get_clock()->now().nanoseconds();++recovery_generation_;
+          {std::lock_guard<std::mutex> lock(input_mutex_);latest_keyframes_.reset();}
+          res->generation=recovery_generation_;res->success=true;res->min_cloud_stamp_ns=recovery_min_stamp_;res->message="recovery profile armed; accepted TF retained";
+          RCLCPP_WARN(get_logger(),"区域恢复切换：space_%d；旧候选/确认作废，保留已接受TF",req->region_id);
+        }, service_qos, registration_group_);
+
     rclcpp::SubscriptionOptions race_options;race_options.callback_group=registration_group_;
     if (race_validator_) race_control_sub_ = create_subscription<std_msgs::msg::UInt64>(
         "/localization/race_control", rclcpp::QoS(1).reliable().transient_local(),
@@ -651,6 +675,7 @@ class NavigationLocalizer : public rclcpp::Node {
     last_completed_ = Clock::now();
     {
       std::lock_guard<std::mutex> lock(state_mutex_);
+      last_attempt_applied_=result.applied;
       if (result.applied) consecutive_failures_ = 0;
       else if (!result.matched && consecutive_failures_ < permission_max_consecutive_failures_)
         ++consecutive_failures_;
@@ -727,7 +752,7 @@ class NavigationLocalizer : public rclcpp::Node {
       if(reset) {
         initializer_->reset();initialization_reference_ns_=0;last_bbs_query_stamp_=0;
         std::lock_guard<std::mutex> lock(state_mutex_);
-        has_applied_=false;recovering_candidates_=false;last_apply_wall_.reset();applied_map_T_odom_.setIdentity();
+        recovery_generation_=0;recovery_min_stamp_=0;has_applied_=false;recovering_candidates_=false;last_apply_wall_.reset();applied_map_T_odom_.setIdentity();
         force_global_next_=true;
         if(external_initialization_){race_waiting_=false;openRace();}
         RCLCPP_WARN(get_logger(),"REGION_INIT input time reset; discarded applied transform and confirmation history");
@@ -777,6 +802,9 @@ class NavigationLocalizer : public rclcpp::Node {
           RCLCPP_INFO_THROTTLE(get_logger(),*get_clock(),5000,"INIT_WAIT query=%s confirmations=%d; no new match, time limit still enforced",m->reason.c_str(),initialization_decision_.confirmations);
         } else initializer_->resetConfirmation();
         return result;
+      }
+      if(m->recovery_generation!=recovery_generation_ || (recovery_min_stamp_ && rclcpp::Time(m->cloud.header.stamp).nanoseconds()<recovery_min_stamp_)) {
+        result.reason="recovery_packet_before_switch";return result;
       }
       if(m->map_sha256!=keyframe_map_sha_ || m->library_sha256!=keyframe_library_sha_ || m->profile_sha256!=keyframe_profile_sha_ || m->region_id!=keyframe_region_id_) {
         result.reason="keyframe_version_or_region_mismatch";initializer_->resetConfirmation();return result;
@@ -1001,7 +1029,7 @@ class NavigationLocalizer : public rclcpp::Node {
         }
       }
       applied_map_T_odom_ = map_T_odom;
-      has_applied_ = true;
+      has_applied_ = true;last_attempt_applied_=true;
       last_success_stamp_ = get_clock()->now();
       last_apply_wall_ = Clock::now();
       consecutive_failures_ = 0;
@@ -1218,6 +1246,9 @@ class NavigationLocalizer : public rclcpp::Node {
   rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr selected_input_pub_;
   std::vector<std::pair<std::string,Eigen::Matrix4d>> keyframe_guesses_;
   int active_region_id_ = -1, attempt_region_id_ = -1;
+  std::uint64_t recovery_generation_=0;
+  std::int64_t recovery_min_stamp_=0;
+  rclcpp::Service<kiss_matcher_localization::srv::ConfigureRecovery>::SharedPtr recovery_service_;
   bool force_global_next_ = false, recovering_candidates_ = false, region_did_fallback_ = false;
   std::string attempt_region_name_;
   std::size_t region_target_points_ = 0;
@@ -1232,6 +1263,7 @@ class NavigationLocalizer : public rclcpp::Node {
   std::optional<Clock::time_point> last_local_map_wall_;  // guarded by input_mutex_
   std::mutex state_mutex_;
   bool has_applied_ = false;
+  bool last_attempt_applied_ = false;
   Eigen::Matrix4d applied_map_T_odom_ = Eigen::Matrix4d::Identity();
   rclcpp::Time last_success_stamp_;
   std::optional<Clock::time_point> last_completed_;

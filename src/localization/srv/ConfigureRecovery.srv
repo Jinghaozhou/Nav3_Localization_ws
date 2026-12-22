@@ -1,0 +1,11 @@
+# Atomically rebind BBS candidate validation during recovery; retain accepted TF.
+int32 region_id
+string map_sha256
+string library_sha256
+string profile_sha256
+int32 expected_candidates
+---
+bool success
+string message
+uint64 min_cloud_stamp_ns
+uint64 generation

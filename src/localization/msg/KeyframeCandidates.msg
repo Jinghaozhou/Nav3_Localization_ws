@@ -12,3 +12,6 @@ float64 encoding_ms
 float64 retrieval_ms
 bool ready
 string reason
+
+# Candidate epoch used only for atomic regional recovery switches.
+uint64 recovery_generation

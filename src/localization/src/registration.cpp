@@ -71,6 +71,8 @@ LocalizationResult LocalizationRegistration::refine(
       static_cast<double>(fine_result.num_inliers) / source_ptr->size() * 100.0;
   result.target_T_source = fine_matcher_->getFinalTransformation().cast<double>();
   result.fine_inliers = fine_result.num_inliers;
+  result.fine_information = fine_result.H;
+  result.fine_information_available = fine_result.num_inliers > 0 && fine_result.H.allFinite();
   result.converged = fine_result.converged;
   // Metric Euclidean residual; small_gicp's error is covariance weighted.
   if (!target_ptr->empty() && result.target_T_source.allFinite()) {
@@ -171,6 +173,7 @@ LocalizationResult LocalizationRegistration::align(
   result.rotation_inliers = rotation_inliers;
   result.num_final_inliers = inliers;
   result.target_T_source = result.target_T_source * coarse;
+  result.refinement_source_T_source = coarse;
   return result;
 }
 
@@ -201,6 +204,7 @@ LocalizationResult LocalizationRegistration::alignWithPrior(
                  result.target_T_source.allFinite();
   result.converged = fine_matcher_->getRegistrationResult().converged;
   result.target_T_source = result.target_T_source * prior;
+  result.refinement_source_T_source = prior;
   // No KISS coarse stage in prior mode: report zero coarse inliers, never invent them.
   result.num_final_inliers = 0;
   RCLCPP_INFO(logger_, "Prior VGICP: target=%zu/%zu overlap=%.2f%% converged=%s accepted=%s",

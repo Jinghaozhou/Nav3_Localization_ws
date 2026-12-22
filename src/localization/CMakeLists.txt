@@ -33,6 +33,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "srv/AcceptCandidate.srv"
   "srv/RaceInitialization.srv"
   "srv/SetRegion.srv"
+  "srv/ConfigureRecovery.srv"
   DEPENDENCIES builtin_interfaces geometry_msgs sensor_msgs
 )
 

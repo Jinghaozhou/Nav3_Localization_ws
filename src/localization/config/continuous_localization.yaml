@@ -21,9 +21,9 @@
     use_prior_tracking: true
     prior_crop_margin_m: 5.0
     prior_max_age_sec: 30.0
-    # Before the first applied localization permission is false; afterward it is true by default.
-    # Set false to restore the strict freshness and failure checks below.
-    navigation_permission.allow_after_initialization: true
+    # Require successful localization plus the freshness and failure checks below.
+    # Set true only for explicit initialization-only permission experiments.
+    navigation_permission.allow_after_initialization: false
     navigation_permission.max_success_age_sec: 5.0
     navigation_permission.max_local_map_age_sec: 2.5
     navigation_permission.max_odom_age_sec: 0.5

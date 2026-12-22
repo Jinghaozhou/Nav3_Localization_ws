@@ -23,6 +23,12 @@ KISS 粗配准在 `navigation_localizer` 中关闭；历史
 
 完整字段、坐标和质量门槛见[导航接口说明](NAVIGATION_INTERFACE.md)。
 
+## 定位许可
+
+默认采用严格模式：`navigation_permission.allow_after_initialization: false`。
+首次定位成功后持续检查成功定位年龄、连续失败次数、局部地图和里程计 TF；
+各项原有阈值保持原值，条件不满足时撤销导航许可。
+
 ## 地图和候选位姿
 
 默认地图为 `maps/building_split_space.pcd`，包含 `region_id` 标签；

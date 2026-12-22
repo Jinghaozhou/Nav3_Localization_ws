@@ -110,7 +110,7 @@ class NavigationLocalizer : public rclcpp::Node {
     candidate_timeout_sec_ = declare_parameter<double>("candidate_timeout_sec", 60.0);
 
     permission_allow_after_initialization_ =
-        declare_parameter<bool>("navigation_permission.allow_after_initialization", true);
+        declare_parameter<bool>("navigation_permission.allow_after_initialization", false);
     permission_max_success_age_sec_ = declare_parameter<double>("navigation_permission.max_success_age_sec", 5.0);
     permission_max_local_map_age_sec_ = declare_parameter<double>("navigation_permission.max_local_map_age_sec", 2.5);
     permission_max_odom_age_sec_ = declare_parameter<double>("navigation_permission.max_odom_age_sec", 0.5);
@@ -1207,7 +1207,7 @@ class NavigationLocalizer : public rclcpp::Node {
   double candidate_timeout_sec_ = 60.0;
 
   double permission_max_success_age_sec_ = 5.0;
-  bool permission_allow_after_initialization_ = true;
+  bool permission_allow_after_initialization_ = false;
   double permission_max_local_map_age_sec_ = 2.5;
   double permission_max_odom_age_sec_ = 0.5;
   int permission_max_consecutive_failures_ = 3;
